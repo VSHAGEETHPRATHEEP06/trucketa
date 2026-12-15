@@ -316,7 +316,7 @@ services:
     mem_limit: 512m
 
   grafana:
-    image: grafana/grafana:12.4.12
+    image: grafana/grafana:13.4.0
     profiles: ["apps", "observability"]
     depends_on:
       prometheus:
