@@ -1,0 +1,48 @@
+server:
+  port: ${PORT:8085}
+
+spring:
+  application:
+    name: ingest-api
+  threads:
+    virtual:
+      enabled: true
+  mvc:
+    problemdetails:
+      enabled: true
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: io.confluent.kafka.serializers.KafkaAvroSerializer
+      acks: all
+      properties:
+        enable.idempotence: true
+        linger.ms: 5
+        # Fail a request after 5 s if Kafka is unreachable (default 60 s); the device retries on 503.
+        max.block.ms: 5000
+        schema.registry.url: ${SCHEMA_REGISTRY_URL:http://localhost:8081}
+        # Registered on first use, locally and in AWS for now; Schema Registry rejects one that breaks
+        # compatibility. A deployment step that registers them instead is planned (ADR 0006).
+        auto.register.schemas: true
+
+trucketa:
+  ingest:
+    pings-topic: gps-raw
+    plans-topic: route-plans
+    max-clock-skew: PT2M
+    send-timeout: PT10S
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  metrics:
+    tags:
+      # Every series names its service, so one Grafana dashboard can show them all (ADR 0019).
+      application: ${spring.application.name}
+    distribution:
+      # Buckets, so Prometheus can take percentiles of the ingest latency across instances.
+      slo:
+        "[http.server.requests]": 5ms,10ms,25ms,50ms,100ms,250ms,500ms,1s,2500ms

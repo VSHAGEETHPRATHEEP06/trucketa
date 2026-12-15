@@ -1,0 +1,49 @@
+server:
+  port: ${PORT:8088}
+
+spring:
+  application:
+    name: history
+  datasource:
+    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5434}/${POSTGRES_DB:trucketa}
+    username: ${POSTGRES_USER:trucketa}
+    # The local default, as in docker-compose.yml. Deployed, it comes from the environment.
+    password: ${POSTGRES_PASSWORD:trucketa-local}
+    hikari:
+      # Three listeners, the retention job and the health check.
+      maximum-pool-size: 5
+      data-source-properties:
+        # The driver sends a batch of inserts as multi-row INSERTs: far fewer round trips.
+        reWriteBatchedInserts: true
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      # A record that cannot be deserialized reaches the listener without a value; it is logged and skipped.
+      value-deserializer: org.springframework.kafka.support.serializer.ErrorHandlingDeserializer
+      auto-offset-reset: earliest
+      isolation-level: read-committed
+      # One poll is one batch, stored in one transaction.
+      max-poll-records: 500
+      properties:
+        spring.deserializer.value.delegate.class: io.confluent.kafka.serializers.KafkaAvroDeserializer
+        schema.registry.url: ${SCHEMA_REGISTRY_URL:http://localhost:8081}
+        specific.avro.reader: true
+
+trucketa:
+  history:
+    fixes-topic: gps-raw
+    stop-events-topic: stop-events
+    # Route progress, from which the ETAs of the first update of each minute are kept per route (ADR 0017).
+    progress-topic: route-progress
+    retention: P14D
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  metrics:
+    tags:
+      # Every series names its service, so one Grafana dashboard can show them all (ADR 0019).
+      application: ${spring.application.name}

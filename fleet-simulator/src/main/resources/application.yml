@@ -1,0 +1,28 @@
+spring:
+  application:
+    name: fleet-simulator
+  main:
+    web-application-type: none
+
+trucketa:
+  simulator:
+    ingest-url: ${INGEST_URL:http://localhost:8085}
+    trucks: 20
+    stops-per-route: 6
+    stop-radius-km: 8
+    speed-kmh: 40
+    dwell: PT2M
+    ping-interval: PT1S
+    gps-noise-metres: 8
+    signal-loss-probability: 0.002
+    signal-loss-duration: PT30S
+    # Uploads whose acknowledgement the device misses and sends again; tracking-streams drops the copies.
+    resend-probability: 0.01
+    # Trucks slow down near the depot, up to 30% (60% in weekday rush hours, local time), as in a city centre.
+    traffic: true
+    zone: Asia/Colombo
+    # A depot in Colombo. Any coordinates work.
+    depot-lat: 6.9271
+    depot-lon: 79.8612
+    seed: 0
+    duration: PT0S

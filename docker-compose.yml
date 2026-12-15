@@ -1,0 +1,348 @@
+# Local infrastructure for TruckETA. Credentials here are for local development only.
+#   docker compose up -d --wait                    Kafka, Schema Registry, Redis, and the topics
+#   docker compose --profile tools up -d --wait    the same, plus Kafka UI on http://localhost:8090
+#   docker compose --profile db up -d --wait       the same, plus PostgreSQL/PostGIS for the history service
+#   docker compose --profile db --profile observability up -d --wait
+#                                                  the same, plus Prometheus, Tempo and Grafana on
+#                                                  http://localhost:3001, for services run on the host (ADR 0019)
+#   docker compose --profile apps up -d --build --wait
+#                                                  the same, plus PostgreSQL, every service and the simulator in
+#                                                  containers (build the jars first: ./mvnw -B -ntp package -DskipTests)
+#   docker compose --profile apps run --rm --build travel-times
+#                                                  the nightly travel-time job, once, against that stack
+name: trucketa
+
+services:
+  kafka:
+    image: apache/kafka:4.4.0
+    ports:
+      - "9092:9092"
+    environment:
+      CLUSTER_ID: hh5P7S8JQG67EbDTWu9hGw  # any base64 UUID; topics live until `docker compose down`
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_LISTENERS: INTERNAL://:19092,EXTERNAL://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:19092,EXTERNAL://localhost:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      # One broker, so every internal topic has one replica. Exactly-once needs the transaction log settings.
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      # Sized for a laptop. Fewer internal partitions (default 50 each) means far less work if the broker
+      # is briefly fenced, and the longer session timeout stops a busy machine from fencing it at all.
+      KAFKA_HEAP_OPTS: "-Xms512m -Xmx512m"
+      KAFKA_OFFSETS_TOPIC_NUM_PARTITIONS: 6
+      KAFKA_TRANSACTION_STATE_LOG_NUM_PARTITIONS: 6
+      KAFKA_BROKER_SESSION_TIMEOUT_MS: 30000
+      # Topics are created by kafka-init below, never by a typo in a producer.
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1"]
+      interval: 5s
+      timeout: 10s
+      retries: 20
+
+  # Topics as code, in deploy/create-topics.sh: the AWS deployment runs the same script (ADR 0008).
+  kafka-init:
+    image: apache/kafka:4.4.0
+    depends_on:
+      kafka:
+        condition: service_healthy
+    volumes:
+      - ./deploy/create-topics.sh:/create-topics.sh:ro
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:19092
+    entrypoint: ["/bin/bash", "/create-topics.sh"]
+    restart: "no"
+
+  schema-registry:
+    image: confluentinc/cp-schema-registry:8.4.1
+    depends_on:
+      kafka:
+        condition: service_healthy
+    ports:
+      - "8081:8081"
+    environment:
+      SCHEMA_REGISTRY_HOST_NAME: schema-registry
+      SCHEMA_REGISTRY_LISTENERS: http://0.0.0.0:8081
+      SCHEMA_REGISTRY_KAFKASTORE_BOOTSTRAP_SERVERS: PLAINTEXT://kafka:19092
+      SCHEMA_REGISTRY_SCHEMA_COMPATIBILITY_LEVEL: backward
+    healthcheck:
+      # The image has no curl; the port opens only once the registry is ready.
+      test: ["CMD-SHELL", "bash -c '</dev/tcp/127.0.0.1/8081'"]
+      start_period: 60s
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  # Fix and stop-event history, written by the history service (ADR 0014).
+  postgres:
+    image: postgis/postgis:17-3.7
+    # The official PostGIS images are amd64 only; Apple Silicon runs them under emulation, which is slower but
+    # enough for local use (ADR 0014).
+    platform: linux/amd64
+    profiles: ["db", "apps"]
+    ports:
+      # 5434 on the host, so it does not clash with another PostgreSQL on 5432/5433.
+      - "${POSTGRES_PORT:-5434}:5432"
+    environment:
+      POSTGRES_DB: trucketa
+      POSTGRES_USER: trucketa
+      POSTGRES_PASSWORD: trucketa-local
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U trucketa -d trucketa"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  # Used by the tracking API: latest position and ETA per route, read by the map page.
+  redis:
+    image: redis:8.12-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  kafka-ui:
+    image: kafbat/kafka-ui:v1.5.1
+    profiles: ["tools"]
+    depends_on:
+      kafka:
+        condition: service_healthy
+    ports:
+      - "8090:8080"
+    environment:
+      KAFKA_CLUSTERS_0_NAME: local
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:19092
+      KAFKA_CLUSTERS_0_SCHEMAREGISTRY: http://schema-registry:8081
+
+  # The services, each with a memory limit so the whole stack fits on a laptop.
+  ingest-api:
+    profiles: ["apps"]
+    build: { context: ., args: { MODULE: ingest-api } }
+    image: trucketa/ingest-api:local
+    depends_on: &needs-kafka
+      kafka-init:
+        condition: service_completed_successfully
+      schema-registry:
+        condition: service_healthy
+    ports:
+      - "8085:8085"
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:19092
+      SCHEMA_REGISTRY_URL: http://schema-registry:8081
+      PORT: "8085"
+      OTEL_SERVICE_NAME: ingest-api
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://tempo:4318
+    mem_limit: 512m
+    healthcheck: &app-health
+      # The image has no curl: send the request over bash's /dev/tcp and expect HTTP 200 (503 means DOWN).
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/$$PORT && printf 'GET /actuator/health HTTP/1.0\\r\\n\\r\\n' >&3 && head -1 <&3 | grep -q ' 200'"]
+      start_period: 90s
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  tracking-streams:
+    profiles: ["apps"]
+    build: { context: ., args: { MODULE: tracking-streams } }
+    image: trucketa/tracking-streams:local
+    depends_on: *needs-kafka
+    ports:
+      - "8086:8086"
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:19092
+      SCHEMA_REGISTRY_URL: http://schema-registry:8081
+      PORT: "8086"
+      OTEL_SERVICE_NAME: tracking-streams
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://tempo:4318
+    mem_limit: 640m
+    healthcheck: *app-health
+
+  # What the customer of each stop is told, and when (ADR 0018): reads route-progress and stop-events, writes
+  # notifications.
+  notifier:
+    profiles: ["apps"]
+    build: { context: ., args: { MODULE: notifier } }
+    image: trucketa/notifier:local
+    depends_on: *needs-kafka
+    ports:
+      - "8089:8089"
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:19092
+      SCHEMA_REGISTRY_URL: http://schema-registry:8081
+      PORT: "8089"
+      OTEL_SERVICE_NAME: notifier
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://tempo:4318
+    mem_limit: 512m
+    healthcheck: *app-health
+
+  tracking-api:
+    profiles: ["apps"]
+    build: { context: ., args: { MODULE: tracking-api } }
+    image: trucketa/tracking-api:local
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+      schema-registry:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    ports:
+      - "8087:8087"
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:19092
+      SCHEMA_REGISTRY_URL: http://schema-registry:8081
+      REDIS_HOST: redis
+      PORT: "8087"
+      OTEL_SERVICE_NAME: tracking-api
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://tempo:4318
+    mem_limit: 512m
+    healthcheck: *app-health
+
+  history:
+    profiles: ["apps"]
+    build: { context: ., args: { MODULE: history } }
+    image: trucketa/history:local
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+      schema-registry:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    ports:
+      - "8088:8088"
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:19092
+      SCHEMA_REGISTRY_URL: http://schema-registry:8081
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      PORT: "8088"
+      OTEL_SERVICE_NAME: history
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://tempo:4318
+    mem_limit: 512m
+    healthcheck: *app-health
+
+  # The nightly travel-time job (ADR 0015): rolls up the days of fix history not yet rolled up, builds the model and
+  # publishes it to segment-travel-times. It runs once and exits, so it is in no profile that `up` starts; run it
+  # as above. TRAVEL_TIMES_INCLUDE_TODAY=true also rolls up today so far, for a demo.
+  travel-times:
+    profiles: ["jobs"]
+    build: { context: ., args: { MODULE: travel-times } }
+    image: trucketa/travel-times:local
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+      schema-registry:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:19092
+      SCHEMA_REGISTRY_URL: http://schema-registry:8081
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      TRAVEL_TIMES_INCLUDE_TODAY: ${TRAVEL_TIMES_INCLUDE_TODAY:-false}
+      OTEL_SERVICE_NAME: travel-times
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://tempo:4318
+    mem_limit: 512m
+    restart: "no"
+
+  # Drives the stack with simulated trucks; watch them on http://localhost:8087.
+  fleet-simulator:
+    profiles: ["apps"]
+    build: { context: ., args: { MODULE: fleet-simulator } }
+    image: trucketa/fleet-simulator:local
+    depends_on:
+      ingest-api:
+        condition: service_healthy
+    environment:
+      INGEST_URL: http://ingest-api:8085
+      OTEL_SERVICE_NAME: fleet-simulator
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://tempo:4318
+    mem_limit: 384m
+
+  # Observability (ADR 0019): every service's metrics in Prometheus, traces across the Kafka hops in Tempo, both in
+  # Grafana on http://localhost:3001 with the TruckETA dashboard. They start with the apps, or with
+  # --profile observability for services run on the host. Bound to localhost: Grafana lets anyone in as admin.
+  prometheus:
+    image: prom/prometheus:v3.15.0
+    profiles: ["apps", "observability"]
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=2d
+      # Tempo writes the service graph it derives from the traces.
+      - --web.enable-remote-write-receiver
+    volumes:
+      - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    # The services are scraped on the ports they publish on the host (needed on Linux; Docker Desktop has it).
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "127.0.0.1:9091:9090"
+    mem_limit: 384m
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:9090/-/ready"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  # Receives OTLP from the services' agents: on the host at localhost:4318, in Compose at tempo:4318. The image has
+  # no shell, so no health check.
+  tempo:
+    image: grafana/tempo:3.1.2
+    profiles: ["apps", "observability"]
+    command: ["-config.file=/etc/tempo.yaml"]
+    volumes:
+      - ./observability/tempo.yaml:/etc/tempo.yaml:ro
+    ports:
+      - "127.0.0.1:3200:3200"
+      - "127.0.0.1:4318:4318"
+    # Go does not see the container's limit: without GOMEMLIMIT, Tempo let its heap grow to twice what it used
+    # before collecting, and was killed at the limit.
+    environment:
+      GOMEMLIMIT: 400MiB
+    mem_limit: 512m
+
+  grafana:
+    image: grafana/grafana:12.4.12
+    profiles: ["apps", "observability"]
+    depends_on:
+      prometheus:
+        condition: service_healthy
+      tempo:
+        condition: service_started
+    ports:
+      - "127.0.0.1:3001:3000"
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/trucketa.json
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+    volumes:
+      - ./observability/grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
+      - ./observability/grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    mem_limit: 384m
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:3000/api/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  postgres-data:

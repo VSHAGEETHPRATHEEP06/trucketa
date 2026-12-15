@@ -1,0 +1,5 @@
+# The images only need the built jars, and the OpenTelemetry agent with its settings.
+*
+!*/target/trucketa-*.jar
+!target/otel/opentelemetry-javaagent.jar
+!observability/otel-agent.properties

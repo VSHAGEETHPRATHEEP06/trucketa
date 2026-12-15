@@ -1,0 +1,43 @@
+# Prometheus on the ops instance (deploy/aws). As observability/prometheus.yml, except that each service's tasks are
+# found through Cloud Map DNS, one A record per running task: a second task, or the replacement after the kill test,
+# is scraped with no change here.
+global:
+  scrape_interval: 5s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: trucketa
+    metrics_path: /actuator/prometheus
+    # The services already label their series with their name (management.metrics.tags.application); keep it.
+    honor_labels: true
+    # A trace context marked "not sampled", so the OpenTelemetry agent does not trace the scrapes (see
+    # observability/prometheus.yml).
+    http_headers:
+      traceparent:
+        values: ["00-0000000000000000000000000000beef-000000000000beef-00"]
+    dns_sd_configs:
+      - names: [ingest-api.trucketa.internal]
+        type: A
+        port: 8085
+        refresh_interval: 10s
+      - names: [tracking-streams.trucketa.internal]
+        type: A
+        port: 8086
+        refresh_interval: 10s
+      - names: [tracking-api.trucketa.internal]
+        type: A
+        port: 8087
+        refresh_interval: 10s
+      - names: [history.trucketa.internal]
+        type: A
+        port: 8088
+        refresh_interval: 10s
+      - names: [notifier.trucketa.internal]
+        type: A
+        port: 8089
+        refresh_interval: 10s
+    relabel_configs:
+      # The service's name, from the DNS name its task was found under, as the local targets are labelled.
+      - source_labels: [__meta_dns_name]
+        regex: "([^.]+)\\..+"
+        target_label: application

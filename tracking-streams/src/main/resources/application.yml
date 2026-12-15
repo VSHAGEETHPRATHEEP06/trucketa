@@ -1,0 +1,62 @@
+server:
+  port: ${PORT:8086}
+
+spring:
+  application:
+    name: tracking-streams
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    streams:
+      application-id: trucketa-tracking
+      properties:
+        processing.guarantee: exactly_once_v2
+        schema.registry.url: ${SCHEMA_REGISTRY_URL:http://localhost:8081}
+        # One copy of each state store on another instance, so a crash restores from a warm standby.
+        # 0 locally (one instance); 1 in AWS.
+        num.standby.replicas: ${STANDBY_REPLICAS:0}
+        # A record that cannot be read is logged and skipped. Failing on it would stop every route on its
+        # partition, and every replacement thread would fail on it again.
+        deserialization.exception.handler: org.apache.kafka.streams.errors.LogAndContinueExceptionHandler
+        # The fix-id store's changelog gets one record per fix. Keep it for the resend window plus an hour, not
+        # plus the default day, so a restore reads about an hour of ids, not a day's (ADR 0013).
+        windowstore.changelog.additional.retention.ms: 3600000
+        # A crashed instance's partitions wait this long before another instance takes them. After a kill -9 of one
+        # of two instances, its trucks' updates were held up about 49 s with the consumer's default of 45 s, and
+        # 12 s with 10 s (ADR 0020). An instance silent for 10 s (heartbeats go every 3 s) loses its partitions.
+        session.timeout.ms: 10000
+
+trucketa:
+  tracking:
+    gps-raw-topic: gps-raw
+    route-plans-topic: route-plans
+    route-positions-topic: route-positions
+    route-progress-topic: route-progress
+    stop-events-topic: stop-events
+    # Nightly segment travel times (ADR 0015): one partition, compacted, read whole as a global table.
+    segment-travel-times-topic: segment-travel-times
+    # A copy of a fix received within this time of another copy is a device resend, and is dropped (ADR 0013).
+    resend-window: PT10M
+    # A failed stream thread is replaced (safe under exactly-once) up to this often; then the client shuts
+    # down and /actuator/health reports DOWN, so the orchestrator replaces the instance.
+    max-thread-replacements: 10
+    thread-replacement-window: PT10M
+    # Arrival detection (ADR 0009). Every threshold is in TrackingProperties.Arrivals; the defaults are the
+    # settings scored against simulated ground truth (ArrivalEvaluationTest, docs/architecture.md). The main ones:
+    arrivals:
+      geofence-m: 75
+      dwell: PT60S
+      out-of-sequence-dwell: PT120S
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  metrics:
+    tags:
+      # Every series names its service, so one Grafana dashboard can show them all (ADR 0019).
+      application: ${spring.application.name}
+  endpoint:
+    health:
+      # Component names and status only (kafkaStreams, diskSpace, ...), no details.
+      show-components: always

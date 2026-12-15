@@ -1,0 +1,21 @@
+{
+  "type": "record",
+  "name": "RouteNotifications",
+  "namespace": "io.github.vshageethpratheep06.trucketa.contracts",
+  "doc": "Internal state of the notifier, one per route: what the customer of each stop has been told. Kept in a state store and its changelog topic. Not a topic contract: only the notifier reads it.",
+  "fields": [
+    { "name": "routeId", "type": "string" },
+    { "name": "updatedAt", "type": { "type": "long", "logicalType": "timestamp-millis" },
+      "doc": "Device time of the route's latest message. The route is forgotten a retention period after it." },
+    { "name": "stops", "type": { "type": "array", "items": { "type": "record", "name": "StopNotifications", "fields": [
+        { "name": "stopId", "type": "string" },
+        { "name": "sent", "type": "int", "doc": "Messages sent for this stop so far." },
+        { "name": "toldStart", "type": ["null", { "type": "long", "logicalType": "timestamp-millis" }], "default": null,
+          "doc": "The window last told, as it was told; null until the first." },
+        { "name": "toldEnd", "type": ["null", { "type": "long", "logicalType": "timestamp-millis" }], "default": null },
+        { "name": "toldAt", "type": ["null", { "type": "long", "logicalType": "timestamp-millis" }], "default": null,
+          "doc": "Device time at which it was told, for the rate limit." },
+        { "name": "arrived", "type": "boolean", "default": false, "doc": "The arrival has been told." }
+      ] } } }
+  ]
+}

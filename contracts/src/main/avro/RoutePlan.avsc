@@ -1,0 +1,25 @@
+{
+  "type": "record",
+  "name": "RoutePlan",
+  "namespace": "io.github.vshageethpratheep06.trucketa.contracts",
+  "doc": "The planned route for one truck on one day: depot, then stops in sequence, then back to the depot. Topic route-plans (compacted), key = routeId.",
+  "fields": [
+    { "name": "routeId", "type": "string" },
+    { "name": "truckId", "type": "string" },
+    { "name": "version", "type": "int", "default": 1, "doc": "Raised when the plan changes. Progress restarts from the new plan." },
+    { "name": "serviceDate", "type": { "type": "int", "logicalType": "date" } },
+    { "name": "depot", "type": {
+        "type": "record", "name": "LatLon",
+        "fields": [ { "name": "lat", "type": "double" }, { "name": "lon", "type": "double" } ] } },
+    { "name": "stops", "type": { "type": "array", "items": {
+        "type": "record", "name": "PlannedStop",
+        "fields": [
+          { "name": "stopId", "type": "string" },
+          { "name": "sequence", "type": "int", "doc": "Visiting order, ascending." },
+          { "name": "location", "type": "LatLon" },
+          { "name": "plannedDwellSeconds", "type": "int", "default": 120 }
+        ] } } },
+    { "name": "returnsToDepot", "type": "boolean", "default": true },
+    { "name": "plannedSpeedMps", "type": "double", "doc": "Average speed the planner assumed. Used until the truck's own speed is known." }
+  ]
+}

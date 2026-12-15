@@ -1,0 +1,51 @@
+{
+  "type": "record",
+  "name": "SegmentTravelTimes",
+  "namespace": "io.github.vshageethpratheep06.trucketa.contracts",
+  "doc": "How fast trucks cross one segment of the map in each hour of a weekday and of a weekend day, from the last weeks of fix history (ADR 0015). Topic segment-travel-times (compacted, one partition), key = segmentId. Written nightly by the travel-times job in one transaction, the city record last; read by tracking-streams as a GlobalKTable.",
+  "fields": [
+    { "name": "segmentId", "type": "string",
+      "doc": "A zoom-16 Web Mercator tile as zoom/x/y, such as 16/47306/31503; or city, the whole city's pace, for tiles with too little history of their own." },
+    { "name": "modelVersion", "type": "string",
+      "doc": "The nightly build this record belongs to. A reader takes the version from the city record, and ignores tile records of any other." },
+    { "name": "zone", "type": "string", "doc": "Time zone of the hour buckets, such as Asia/Colombo." },
+    { "name": "builtAt", "type": { "type": "long", "logicalType": "timestamp-millis" } },
+    { "name": "hours", "type": { "type": "array", "items": {
+        "type": "record", "name": "HourPace",
+        "doc": "Pace in seconds per kilometre of straight line across the tile.",
+        "fields": [
+          { "name": "samples", "type": "long", "doc": "Traversals behind it." },
+          { "name": "meanSecondsPerKm", "type": "double", "doc": "Total time over total distance: the one an ETA adds up." },
+          { "name": "p10SecondsPerKm", "type": "double" },
+          { "name": "p50SecondsPerKm", "type": "double" },
+          { "name": "p90SecondsPerKm", "type": "double" },
+          { "name": "source", "type": { "type": "enum", "name": "PaceSource", "symbols": ["TILE", "TILE_SCALED", "CITY"], "default": "CITY",
+              "doc": "TILE: the tile at this hour. TILE_SCALED: the tile over all hours, scaled by how much slower the city is at this hour. CITY: the whole city at this hour, or over all hours." } }
+        ] } },
+      "doc": "48 entries: the hours of Monday to Friday, 0 to 23, then those of Saturday and Sunday, local time." },
+    { "name": "dwell", "type": ["null", { "type": "record", "name": "StopDwell",
+        "doc": "How long trucks really stayed at stops, against their planned dwell, over the same weeks (ADR 0016).",
+        "fields": [
+          { "name": "visits", "type": "long", "doc": "Stop visits behind it: departures whose stop had a planned dwell." },
+          { "name": "ratio", "type": "double",
+            "doc": "Their total time at the stops over their total planned dwell: what an ETA multiplies a planned dwell by." }
+        ] }], "default": null,
+      "doc": "On the city record only, once there are enough stop visits to go by; null on tile records." },
+    { "name": "windows", "type": ["null", { "type": "record", "name": "WindowCalibration",
+        "doc": "Delivery windows around history ETAs, from how far the ETAs of recent days missed (ADR 0017).",
+        "fields": [
+          { "name": "coverage", "type": "double", "doc": "The share of arrivals a window is meant to hold, such as 0.9." },
+          { "name": "bins", "type": { "type": "array", "items": {
+              "type": "record", "name": "WindowBin",
+              "doc": "The window of an ETA that puts its stop at least fromMinutes ahead, and less far than the next bin's.",
+              "fields": [
+                { "name": "fromMinutes", "type": "int" },
+                { "name": "predictions", "type": "long", "doc": "Past ETAs behind it." },
+                { "name": "startSeconds", "type": "double", "doc": "Added to the history ETA for the start of the window; usually negative." },
+                { "name": "endSeconds", "type": "double", "doc": "Added to the history ETA for the end of the window." }
+              ] } },
+            "doc": "Nearest first; the first from 0 minutes." }
+        ] }], "default": null,
+      "doc": "On the city record only, once enough past ETAs have been scored; null on tile records." }
+  ]
+}

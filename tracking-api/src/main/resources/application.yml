@@ -1,0 +1,56 @@
+server:
+  port: ${PORT:8087}
+
+spring:
+  application:
+    name: tracking-api
+  threads:
+    virtual:
+      enabled: true
+  mvc:
+    problemdetails:
+      enabled: true
+  web:
+    resources:
+      # The build is reproducible, so every file in the jar is dated 1980-02-01. Sent as Last-Modified, that date
+      # lets a browser treat the map's files as fresh for years and keep running an old map.js after an upgrade.
+      # The files are small, so they are sent again on every load instead.
+      cache:
+        use-last-modified: false
+        cachecontrol:
+          no-cache: true
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      # A record that cannot be deserialized is logged and skipped instead of blocking the partition.
+      value-deserializer: org.springframework.kafka.support.serializer.ErrorHandlingDeserializer
+      auto-offset-reset: earliest
+      isolation-level: read-committed
+      properties:
+        spring.deserializer.value.delegate.class: io.confluent.kafka.serializers.KafkaAvroDeserializer
+        schema.registry.url: ${SCHEMA_REGISTRY_URL:http://localhost:8081}
+        specific.avro.reader: true
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+
+trucketa:
+  tracking-api:
+    plans-topic: route-plans
+    progress-topic: route-progress
+    stop-events-topic: stop-events
+    notifications-topic: notifications
+    retention: PT36H
+    sse-timeout: PT30M
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  metrics:
+    tags:
+      # Every series names its service, so one Grafana dashboard can show them all (ADR 0019).
+      application: ${spring.application.name}

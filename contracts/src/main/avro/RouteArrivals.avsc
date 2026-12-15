@@ -1,0 +1,49 @@
+{
+  "type": "record",
+  "name": "RouteArrivals",
+  "namespace": "io.github.vshageethpratheep06.trucketa.contracts",
+  "doc": "Internal state of arrival detection in tracking-streams, one per route, kept in a state store and its changelog topic. Not a topic contract: only tracking-streams reads it.",
+  "fields": [
+    { "name": "routeId", "type": "string" },
+    { "name": "truckId", "type": "string" },
+    { "name": "planVersion", "type": "int" },
+    { "name": "lastFixTime", "type": ["null", { "type": "long", "logicalType": "timestamp-millis" }], "default": null,
+      "doc": "Device time of the newest fix processed. Older fixes arriving after it are too late to use." },
+    { "name": "lastLat", "type": ["null", "double"], "default": null },
+    { "name": "lastLon", "type": ["null", "double"], "default": null },
+    { "name": "lateFixes", "type": "long", "default": 0, "doc": "Fixes that arrived too late to use." },
+    { "name": "held", "default": [], "doc": "Fixes held back after a signal loss, waiting for the device's backlog; sorted by device time.",
+      "type": { "type": "array", "items": { "type": "record", "name": "HeldFix", "fields": [
+        { "name": "pingId", "type": "string" },
+        { "name": "deviceTime", "type": { "type": "long", "logicalType": "timestamp-millis" } },
+        { "name": "lat", "type": "double" },
+        { "name": "lon", "type": "double" },
+        { "name": "speedMps", "type": ["null", "double"], "default": null },
+        { "name": "late", "type": "boolean", "default": false, "doc": "Arrived after a newer fix: part of a backlog." }
+      ] } } },
+    { "name": "dwell", "default": null, "doc": "The truck's current stop, if it is stopped: anywhere, not only at a planned stop.",
+      "type": ["null", { "type": "record", "name": "Dwell", "fields": [
+        { "name": "since", "type": { "type": "long", "logicalType": "timestamp-millis" } },
+        { "name": "lastAt", "type": { "type": "long", "logicalType": "timestamp-millis" } },
+        { "name": "fixes", "type": "int" },
+        { "name": "latSum", "type": "double", "doc": "Sums over the fixes averaged into the dwell's position (GPS jumps are left out)." },
+        { "name": "lonSum", "type": "double" },
+        { "name": "averaged", "type": "int" },
+        { "name": "maxSpeedMps", "type": "double" },
+        { "name": "fromBacklog", "type": "boolean" }
+      ] }] },
+    { "name": "stops", "type": { "type": "array", "items": { "type": "record", "name": "StopTracking", "fields": [
+        { "name": "stopId", "type": "string" },
+        { "name": "sequence", "type": "int" },
+        { "name": "lat", "type": "double" },
+        { "name": "lon", "type": "double" },
+        { "name": "state", "type": "StopState" },
+        { "name": "arrivedAt", "type": ["null", { "type": "long", "logicalType": "timestamp-millis" }], "default": null },
+        { "name": "lastStoppedAt", "type": ["null", { "type": "long", "logicalType": "timestamp-millis" }], "default": null,
+          "doc": "While AT_STOP: the latest stopped fix at the stop, which becomes the departure time." },
+        { "name": "departedAt", "type": ["null", { "type": "long", "logicalType": "timestamp-millis" }], "default": null },
+        { "name": "awayFixes", "type": "int", "default": 0, "doc": "While AT_STOP: moving fixes in a row beyond the departure radius." },
+        { "name": "plannedDwellSeconds", "type": ["null", "int"], "default": null, "doc": "The plan's dwell at this stop, copied onto its stop events." }
+      ] } } }
+  ]
+}

@@ -1,0 +1,55 @@
+server:
+  port: ${PORT:8089}
+
+spring:
+  application:
+    name: notifier
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    streams:
+      application-id: trucketa-notifier
+      properties:
+        # A message is written once with the state that says it was sent, or neither is (ADR 0018).
+        processing.guarantee: exactly_once_v2
+        schema.registry.url: ${SCHEMA_REGISTRY_URL:http://localhost:8081}
+        # One copy of the state store on another instance, so a crash restores from a warm standby.
+        # 0 locally (one instance); 1 in AWS.
+        num.standby.replicas: ${STANDBY_REPLICAS:0}
+        # A record that cannot be read is logged and skipped. Failing on it would stop every route on its
+        # partition, and every replacement thread would fail on it again.
+        deserialization.exception.handler: org.apache.kafka.streams.errors.LogAndContinueExceptionHandler
+
+trucketa:
+  notifier:
+    route-progress-topic: route-progress
+    stop-events-topic: stop-events
+    notifications-topic: notifications
+    # What the customer is told, and when (ADR 0018). The defaults are the settings NotificationEvaluationTest
+    # scored: a new window once the current one reaches more than 5 min outside the window told, at most every
+    # 5 min per stop, rounded out to whole minutes.
+    tolerance: PT5M
+    min-interval: PT5M
+    round-to: PT1M
+    # A route without a message for this long, in device time, is forgotten. Longer than any route's day.
+    retention: PT36H
+    # The very first start reads only this far back, so customers are not told a week of old windows and
+    # arrivals again. Later starts go on from their committed offsets.
+    first-start-lookback: PT15M
+    # A failed stream thread is replaced (safe under exactly-once) up to this often; then the client shuts
+    # down and /actuator/health reports DOWN, so the orchestrator replaces the instance.
+    max-thread-replacements: 10
+    thread-replacement-window: PT10M
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  metrics:
+    tags:
+      # Every series names its service, so one Grafana dashboard can show them all (ADR 0019).
+      application: ${spring.application.name}
+  endpoint:
+    health:
+      # Component names and status only (kafkaStreams, diskSpace, ...), no details.
+      show-components: always

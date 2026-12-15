@@ -1,0 +1,29 @@
+{
+  "type": "record",
+  "name": "Notification",
+  "namespace": "io.github.vshageethpratheep06.trucketa.contracts",
+  "doc": "A message for the customer of one stop (ADR 0018): the delivery window once the truck is on its way, a new window only when the one told no longer holds the current one, and the arrival once it is confirmed. Topic notifications, key = routeId. Written by the notifier, exactly once.",
+  "fields": [
+    { "name": "notificationId", "type": "string",
+      "doc": "routeId/stopId/kind/deviceTime: the same message gets the same id however often it is derived, so whoever sends it on can drop copies by it." },
+    { "name": "routeId", "type": "string" },
+    { "name": "planVersion", "type": "int" },
+    { "name": "stopId", "type": "string" },
+    { "name": "sequence", "type": "int", "doc": "1 for the stop's first message, then 2, 3 and so on." },
+    { "name": "kind", "type": { "type": "enum", "name": "NotificationKind",
+        "doc": "WINDOW: the stop's first delivery window. WINDOW_CHANGED: a new window, because the current one reaches too far outside the window told before. ARRIVED: the truck's arrival, confirmed by a dwell at the stop (ADR 0009).",
+        "symbols": ["WINDOW", "WINDOW_CHANGED", "ARRIVED"] } },
+    { "name": "deviceTime", "type": { "type": "long", "logicalType": "timestamp-millis" },
+      "doc": "Device time of the update behind the message: the progress for a window, the fix that confirmed an arrival." },
+    { "name": "windowStart", "type": ["null", { "type": "long", "logicalType": "timestamp-millis" }], "default": null,
+      "doc": "The window told, rounded out to whole minutes. Null for ARRIVED." },
+    { "name": "windowEnd", "type": ["null", { "type": "long", "logicalType": "timestamp-millis" }], "default": null },
+    { "name": "previousStart", "type": ["null", { "type": "long", "logicalType": "timestamp-millis" }], "default": null,
+      "doc": "WINDOW_CHANGED: the window told before this one." },
+    { "name": "previousEnd", "type": ["null", { "type": "long", "logicalType": "timestamp-millis" }], "default": null },
+    { "name": "arrivedAt", "type": ["null", { "type": "long", "logicalType": "timestamp-millis" }], "default": null,
+      "doc": "ARRIVED: when the truck stopped at the stop." },
+    { "name": "travelTimesVersion", "type": ["null", "string"], "default": null,
+      "doc": "The build of the travel-time model behind the window; null for ARRIVED." }
+  ]
+}

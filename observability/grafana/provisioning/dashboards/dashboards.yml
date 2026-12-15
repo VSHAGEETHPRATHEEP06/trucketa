@@ -1,0 +1,12 @@
+# Dashboards as code: Grafana loads every JSON file in /var/lib/grafana/dashboards (observability/grafana/dashboards
+# in the repository). Change them there; changes made in the UI are not kept.
+apiVersion: 1
+
+providers:
+  - name: trucketa
+    folder: TruckETA
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    options:
+      path: /var/lib/grafana/dashboards

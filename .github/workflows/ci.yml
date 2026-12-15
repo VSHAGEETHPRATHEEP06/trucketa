@@ -1,0 +1,39 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+
+      # Unit tests, TopologyTestDriver tests, ArchUnit rules, the seeded evaluations (arrivals, ETAs, windows and
+      # notifications), and the Testcontainers integration tests against a real Kafka broker, Redis and PostGIS
+      # (Docker is available on the runner).
+      - name: Build and test
+        run: ./mvnw -B -ntp verify
+
+  # The AWS deployment's Terraform (deploy/aws, ADR 0022): its formatting, and `terraform validate` on both roots.
+  # No AWS account is needed, and nothing is created.
+  terraform:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check the Terraform
+        run: deploy/aws/check.sh

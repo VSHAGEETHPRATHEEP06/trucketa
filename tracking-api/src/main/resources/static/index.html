@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TruckETA · live routes</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+        integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="anonymous">
+  <link rel="stylesheet" href="map.css">
+</head>
+<body>
+  <aside id="panel">
+    <header>
+      <h1>TruckETA</h1>
+      <p id="status">Connecting…</p>
+      <ul id="legend" aria-label="Stop markers">
+        <li><span class="dot planned"></span>planned</li>
+        <li><span class="dot approaching"></span>approaching</li>
+        <li><span class="dot at-stop"></span>truck at stop</li>
+        <li><span class="dot visited"></span>visited</li>
+      </ul>
+    </header>
+    <ol id="routes"></ol>
+    <p id="empty" hidden>No active routes. Start the fleet simulator to see trucks here.</p>
+  </aside>
+  <main id="map" aria-label="Map of active routes"></main>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+          integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin="anonymous"></script>
+  <script src="map.js"></script>
+</body>
+</html>

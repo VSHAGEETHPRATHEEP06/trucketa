@@ -1,0 +1,42 @@
+spring:
+  application:
+    name: travel-times
+  datasource:
+    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5434}/${POSTGRES_DB:trucketa}
+    username: ${POSTGRES_USER:trucketa}
+    # The local default, as in docker-compose.yml. Deployed, it comes from the environment.
+    password: ${POSTGRES_PASSWORD:trucketa-local}
+    hikari:
+      maximum-pool-size: 2
+  flyway:
+    # The job's own tables, in a schema of their own with their own migration history. The history service's
+    # tables, which the job only reads, stay in public under the history service's migrations.
+    schemas: travel_times
+    default-schema: travel_times
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: io.confluent.kafka.serializers.KafkaAvroSerializer
+      properties:
+        schema.registry.url: ${SCHEMA_REGISTRY_URL:http://localhost:8081}
+
+trucketa:
+  travel-times:
+    topic: segment-travel-times
+    # Hour buckets and days are local time.
+    zone: Asia/Colombo
+    # A model is built from the 28 days before today. Day summaries are kept for 56, so a longer window can be
+    # tried after the history service has dropped the fixes (it keeps 14 days).
+    window: P28D
+    keep: P56D
+    min-samples: 20
+    # A day is rolled up for good once 3 hours have passed after it ended, for uploads that arrive late.
+    settle: PT3H
+    # For a demo: also roll up today so far, and build the model from it.
+    include-today: ${TRAVEL_TIMES_INCLUDE_TODAY:false}
+    # Delivery windows (ADR 0017): calibrated on the ETAs the history service stored over the 7 days before today,
+    # to hold 90% of arrivals, with a bin of the ETA's horizon pooled into the next until it has 200 ETAs behind it.
+    calibration: P7D
+    coverage: 0.9
+    min-predictions: 200

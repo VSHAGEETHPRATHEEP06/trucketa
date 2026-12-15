@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>io.github.vshageethpratheep06.trucketa</groupId>
+        <artifactId>trucketa-parent</artifactId>
+        <version>0.1.0-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>trucketa-tracking-streams</artifactId>
+    <name>TruckETA :: tracking streams</name>
+    <description>Kafka Streams app: position per route by event time (then progress, ETA and arrivals)</description>
+
+    <dependencies>
+        <dependency>
+            <groupId>io.github.vshageethpratheep06.trucketa</groupId>
+            <artifactId>trucketa-contracts</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.github.vshageethpratheep06.trucketa</groupId>
+            <artifactId>trucketa-streams-support</artifactId>
+        </dependency>
+        <!-- Tiles, hour buckets and paces: the same definitions as the nightly travel-times job. -->
+        <dependency>
+            <groupId>io.github.vshageethpratheep06.trucketa</groupId>
+            <artifactId>trucketa-travel-model</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-kafka</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.kafka</groupId>
+            <artifactId>kafka-streams</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.confluent</groupId>
+            <artifactId>kafka-streams-avro-serde</artifactId>
+        </dependency>
+        <!-- Web server only for /actuator/health, which ECS uses as the container health check. -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-webmvc</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-actuator</artifactId>
+        </dependency>
+        <!-- /actuator/prometheus, scraped by Prometheus for the Grafana dashboard (ADR 0019). -->
+        <dependency>
+            <groupId>io.micrometer</groupId>
+            <artifactId>micrometer-registry-prometheus</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.kafka</groupId>
+            <artifactId>kafka-streams-test-utils</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.tngtech.archunit</groupId>
+            <artifactId>archunit-junit5</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- Simulated trucks with known true arrivals and traffic, to score arrival detection and ETAs against. -->
+        <dependency>
+            <groupId>io.github.vshageethpratheep06.trucketa</groupId>
+            <artifactId>trucketa-fleet-model</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- The notifier's rules, to score what customers are told on the same simulated trips. -->
+        <dependency>
+            <groupId>io.github.vshageethpratheep06.trucketa</groupId>
+            <artifactId>trucketa-notification-model</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-maven-plugin</artifactId>
+            </plugin>
+        </plugins>
+    </build>
+</project>

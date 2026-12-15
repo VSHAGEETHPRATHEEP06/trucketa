@@ -1,0 +1,29 @@
+# Prometheus for TruckETA (ADR 0019). Scrapes each service's /actuator/prometheus every 5 seconds, and receives the
+# service graph that Tempo derives from the traces. The services are reached on the ports they publish on the host,
+# so the same targets work whether they run in containers (--profile apps) or as JVMs on the host.
+global:
+  scrape_interval: 5s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: trucketa
+    metrics_path: /actuator/prometheus
+    # The services already label their series with their name (management.metrics.tags.application); keep it.
+    honor_labels: true
+    # A trace context marked "not sampled", so the OpenTelemetry agent, which follows its caller's decision, does
+    # not trace the scrapes. Otherwise they are a third of all traces, and the service map links "user" to every
+    # service.
+    http_headers:
+      traceparent:
+        values: ["00-0000000000000000000000000000beef-000000000000beef-00"]
+    static_configs:
+      - targets: ["host.docker.internal:8085"]
+        labels: { application: ingest-api }
+      - targets: ["host.docker.internal:8086"]
+        labels: { application: tracking-streams }
+      - targets: ["host.docker.internal:8087"]
+        labels: { application: tracking-api }
+      - targets: ["host.docker.internal:8088"]
+        labels: { application: history }
+      - targets: ["host.docker.internal:8089"]
+        labels: { application: notifier }

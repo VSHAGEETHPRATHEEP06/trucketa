@@ -1,0 +1,20 @@
+{
+  "type": "record",
+  "name": "GpsPing",
+  "namespace": "io.github.vshageethpratheep06.trucketa.contracts",
+  "doc": "One GPS fix from a truck's device. Topic gps-raw, key = routeId.",
+  "fields": [
+    { "name": "pingId", "type": "string", "doc": "Id set by the device; the same fix sent twice has the same id." },
+    { "name": "routeId", "type": "string", "doc": "The day's route this truck is driving. Partition key." },
+    { "name": "truckId", "type": "string" },
+    { "name": "deviceTime", "type": { "type": "long", "logicalType": "timestamp-millis" },
+      "doc": "When the device took the fix. This is event time: every window and ordering rule uses it." },
+    { "name": "receivedTime", "type": { "type": "long", "logicalType": "timestamp-millis" },
+      "doc": "When the ingest API accepted the fix (processing time). Used to measure lag." },
+    { "name": "lat", "type": "double" },
+    { "name": "lon", "type": "double" },
+    { "name": "speedMps", "type": ["null", "double"], "default": null, "doc": "Device-reported speed, metres per second." },
+    { "name": "headingDeg", "type": ["null", "double"], "default": null },
+    { "name": "accuracyM", "type": ["null", "double"], "default": null, "doc": "Device-reported horizontal accuracy, metres." }
+  ]
+}

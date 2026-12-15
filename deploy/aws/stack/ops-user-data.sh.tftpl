@@ -1,0 +1,17 @@
+#!/bin/bash
+# The ops instance's first boot (ops.tf): Docker, the repository, Prometheus, Tempo and Grafana, and the Session
+# Manager plugin, which ECS Exec needs for the kill test. Its output is in /var/log/cloud-init-output.log.
+set -euxo pipefail
+
+cat > /etc/trucketa.env <<'EOF'
+%{ for name, value in env ~}
+${name}=${value}
+%{ endfor ~}
+EOF
+
+dnf install -y docker git
+dnf install -y https://s3.amazonaws.com/session-manager-downloads/plugin/latest/linux_arm64/session-manager-plugin.rpm
+systemctl enable --now docker
+
+git clone --depth 1 --branch '${repo_ref}' '${repo_url}' /opt/trucketa
+bash /opt/trucketa/deploy/aws/ops/start-observability.sh

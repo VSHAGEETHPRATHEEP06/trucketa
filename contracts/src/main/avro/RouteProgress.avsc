@@ -1,0 +1,47 @@
+{
+  "type": "record",
+  "name": "RouteProgress",
+  "namespace": "io.github.vshageethpratheep06.trucketa.contracts",
+  "doc": "Where the truck is along its planned route, and the ETA of every stop. Topic route-progress (compacted), key = routeId.",
+  "fields": [
+    { "name": "routeId", "type": "string" },
+    { "name": "truckId", "type": "string" },
+    { "name": "planVersion", "type": "int" },
+    { "name": "deviceTime", "type": { "type": "long", "logicalType": "timestamp-millis" },
+      "doc": "Device time of the fix this snapshot comes from. ETAs are computed from this time, not from the wall clock." },
+    { "name": "lat", "type": "double" },
+    { "name": "lon", "type": "double" },
+    { "name": "distanceAlongM", "type": "double", "doc": "Metres driven along the planned path. Never decreases." },
+    { "name": "routeLengthM", "type": "double" },
+    { "name": "offRouteM", "type": "double", "doc": "Distance from the fix to the matched point on the path." },
+    { "name": "offRoute", "type": "boolean" },
+    { "name": "speedEstimateMps", "type": "double", "doc": "Smoothed speed of progress along the path, used for ETAs." },
+    { "name": "status", "type": { "type": "enum", "name": "RouteStatus", "symbols": ["IN_PROGRESS", "COMPLETED"], "default": "IN_PROGRESS" } },
+    { "name": "stops", "type": { "type": "array", "items": {
+        "type": "record", "name": "StopProgress",
+        "fields": [
+          { "name": "stopId", "type": "string" },
+          { "name": "sequence", "type": "int" },
+          { "name": "passed", "type": "boolean", "doc": "The truck has reached this point of the path. Confirmed arrival is a separate, stricter event." },
+          { "name": "distanceRemainingM", "type": "double" },
+          { "name": "eta", "type": ["null", { "type": "long", "logicalType": "timestamp-millis" }], "default": null },
+          { "name": "historyEta", "type": ["null", { "type": "long", "logicalType": "timestamp-millis" }], "default": null,
+            "doc": "ETA from segment travel-time history (model history-v2, ADR 0015 and ADR 0016): each tile of the path at the pace trucks crossed it at that hour, scaled by this truck's pace so far, plus each stop's planned dwell scaled by how long stops have really taken, and the rest of the dwell at a stop the truck is parked at. Null for a passed stop, and while no travel-time model has been published." },
+          { "name": "reachedAt", "type": ["null", { "type": "long", "logicalType": "timestamp-millis" }], "default": null,
+            "doc": "Device time of the fix by which the truck had reached this point of the path; null until then." },
+          { "name": "windowStart", "type": ["null", { "type": "long", "logicalType": "timestamp-millis" }], "default": null,
+            "doc": "Start of the delivery window around historyEta, meant to hold the arrival as often as the model's coverage says (ADR 0017). Never before deviceTime. Null without a historyEta, and until windows have been calibrated." },
+          { "name": "windowEnd", "type": ["null", { "type": "long", "logicalType": "timestamp-millis" }], "default": null,
+            "doc": "End of the delivery window around historyEta (ADR 0017)." }
+        ] } } },
+    { "name": "etaModel", "type": "string", "default": "naive-v1", "doc": "Which ETA model produced the stop ETAs." },
+    { "name": "drivenSeconds", "type": "double", "default": 0,
+      "doc": "Seconds spent driving along the path so far: not parked at the depot or a stop, not off route, not across a silence of over a minute." },
+    { "name": "expectedDrivenSeconds", "type": "double", "default": 0,
+      "doc": "Seconds the travel-time history expected for the same stretches at the same hours. drivenSeconds over this, with a prior of 600 s on both, is the truck's pace factor." },
+    { "name": "travelTimesVersion", "type": ["null", "string"], "default": null,
+      "doc": "The build of the segment travel-time model behind historyEta; null while none has been published." },
+    { "name": "receivedTime", "type": ["null", { "type": "long", "logicalType": "timestamp-millis" }], "default": null,
+      "doc": "When the ingest API received the fix this snapshot comes from, so the time to the map can be measured without the time a device held the fix (ADR 0019). Null in snapshots written before the field existed." }
+  ]
+}
