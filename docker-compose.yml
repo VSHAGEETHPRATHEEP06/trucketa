@@ -276,7 +276,7 @@ services:
   # Grafana on http://localhost:3001 with the TruckETA dashboard. They start with the apps, or with
   # --profile observability for services run on the host. Bound to localhost: Grafana lets anyone in as admin.
   prometheus:
-    image: prom/prometheus:v3.15.0
+    image: prom/prometheus:v3.17.0
     profiles: ["apps", "observability"]
     command:
       - --config.file=/etc/prometheus/prometheus.yml
