@@ -81,7 +81,7 @@ services:
 
   # Fix and stop-event history, written by the history service (ADR 0014).
   postgres:
-    image: postgis/postgis:17-3.7
+    image: postgis/postgis:18-3.6
     # The official PostGIS images are amd64 only; Apple Silicon runs them under emulation, which is slower but
     # enough for local use (ADR 0014).
     platform: linux/amd64
